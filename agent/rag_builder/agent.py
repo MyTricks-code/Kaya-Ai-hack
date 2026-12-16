@@ -69,7 +69,7 @@ verification_loop = LoopAgent(
 )
 
 root_agent = Agent(
-    name="AgentACoordinator",
+    name="Rag_Builder",
     model=LiteLlm(model=MODEL),
     description="User-facing Agent A: builds KG/RAG from user resources and verifies suggested code edits.",
     instruction="""

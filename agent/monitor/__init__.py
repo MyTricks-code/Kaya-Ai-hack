@@ -1,15 +1,15 @@
 from .agent import (
-    LiveLogStreamManager,
+    MultiServiceLiveMonitor,
     monitor_parallel,
-    read_live_anomalies_for_container,
+    multi_monitor,
+    read_service_live_logs,
     root_agent,
-    stream_manager,
 )
 
 __all__ = [
-    "LiveLogStreamManager",
+    "MultiServiceLiveMonitor",
     "monitor_parallel",
-    "read_live_anomalies_for_container",
+    "multi_monitor",
+    "read_service_live_logs",
     "root_agent",
-    "stream_manager",
 ]

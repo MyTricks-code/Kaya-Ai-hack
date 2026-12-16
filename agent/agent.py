@@ -20,8 +20,8 @@ from google.genai import types
 AGENT_DIR = Path(__file__).resolve().parent
 load_dotenv(dotenv_path=AGENT_DIR / ".env", override=True)
 
-from monitor import monitor_parallel, multi_monitor, read_service_live_logs
-from rag_builder import root_agent as agent_a_subagent
+from .monitor import monitor_parallel, multi_monitor, read_service_live_logs
+from .rag_builder import root_agent as agent_a_subagent
 
 MODEL = os.getenv("MODEL", "openrouter/nvidia/nemotron-3.5-lightning:free")
 if not os.getenv("OPENROUTER_API_KEY"):
@@ -78,7 +78,7 @@ app = App(
 
 
 class DebouncedAlertRunner:
-    """Batches critical/high anomalies over a debounce window and invokes MainCoordinator."""
+    """Batches new critical/high anomalies over a debounce window."""
 
     def __init__(
         self,
@@ -91,35 +91,55 @@ class DebouncedAlertRunner:
         self.on_alert_ready = on_alert_ready
         self._pending: list[dict[str, Any]] = []
         self._last_event_at: float | None = None
+        self._last_event_ids: dict[str, int] = {}
 
     def enqueue(self, event: dict[str, Any]) -> None:
-        if event.get("severity") in ("critical", "high"):
-            self._pending.append(event)
-            self._last_event_at = time.monotonic()
+        if event.get("severity") not in ("critical", "high"):
+            return
+
+        service = event.get("service")
+        event_id = event.get("event_id")
+
+        if service is None or not isinstance(event_id, int):
+            return
+
+        last_id = self._last_event_ids.get(service, 0)
+        if event_id <= last_id:
+            return
+
+        self._last_event_ids[service] = event_id
+        self._pending.append(event)
+        self._last_event_at = time.monotonic()
 
     async def flush_now(self) -> str | None:
         if not self._pending:
             return None
+
         batch = list(self._pending)
         self._pending.clear()
         self._last_event_at = None
+
         alert_text = await self.invoke_coordinator(batch)
+
         if self.on_alert_ready and alert_text:
             self.on_alert_ready(alert_text, batch)
+
         return alert_text
 
     async def run_loop(self, poll_interval: float = 0.5) -> None:
         await multi_monitor.start_all()
+
         while True:
             await asyncio.sleep(poll_interval)
+
             for svc in multi_monitor.service_cmds:
                 snap = multi_monitor.snapshot(service=svc)
+
                 for ev in snap.get("anomalies", []):
-                    if ev.get("severity") in ("critical", "high"):
-                        self.enqueue({"service": svc, **ev})
+                    self.enqueue({"service": svc, **ev})
 
             if self._pending and self._last_event_at is not None:
-                if (time.monotonic() - self._last_event_at) >= self.debounce_sec:
+                if time.monotonic() - self._last_event_at >= self.debounce_sec:
                     await self.flush_now()
 
 

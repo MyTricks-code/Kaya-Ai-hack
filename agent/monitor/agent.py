@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import asyncio
@@ -21,7 +22,6 @@ MODEL = os.getenv("MODEL", "openrouter/nvidia/nemotron-3.5-lightning:free")
 MAX_STORED_PER_SERVICE = int(os.getenv("MONITOR_MAX_ANOMALIES", "40"))
 MAX_REPORT_ITEMS = int(os.getenv("MONITOR_MAX_REPORT_ITEMS", "15"))
 
-# General service/application error categories (not restricted to Docker)
 SERVICE_REGEX_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     (
         "fatal_crash",
@@ -69,7 +69,6 @@ SERVICE_REGEX_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
 def parse_service_streams() -> dict[str, list[str]]:
     streams: dict[str, list[str]] = {}
 
-    # 1. Explicit service=command overrides (semicolon-separated)
     explicit_raw = os.getenv("MONITOR_SERVICE_STREAMS", "").strip()
     if explicit_raw:
         for entry in explicit_raw.split(";"):
@@ -82,7 +81,6 @@ def parse_service_streams() -> dict[str, list[str]]:
             if svc and parts:
                 streams[svc] = parts
 
-    # 2. Comma-separated service/container names from MONITOR_CONTAINERS
     containers_raw = os.getenv("MONITOR_CONTAINERS", "").strip()
     cmd_template = os.getenv(
         "MONITOR_STREAM_CMD",
@@ -100,6 +98,7 @@ def parse_service_streams() -> dict[str, list[str]]:
                 streams[name] = parts
 
     return streams
+
 
 def match_service_log_line(line: str) -> dict[str, Any] | None:
     cleaned = line.strip()
@@ -125,6 +124,7 @@ class MultiServiceLiveMonitor:
             svc: deque(maxlen=MAX_STORED_PER_SERVICE) for svc in service_cmds
         }
         self._dropped: dict[str, int] = {svc: 0 for svc in service_cmds}
+        self._event_ids: dict[str, int] = {svc: 0 for svc in service_cmds}
         self._running: dict[str, bool] = {svc: False for svc in service_cmds}
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
@@ -146,7 +146,11 @@ class MultiServiceLiveMonitor:
                 if hit is None:
                     self._dropped[service] += 1
                 else:
-                    self._buffers[service].append(hit)
+                    self._event_ids[service] += 1
+                    self._buffers[service].append({
+                        **hit,
+                        "event_id": self._event_ids[service],
+                    })
         except asyncio.CancelledError:
             raise
         finally:
@@ -177,7 +181,10 @@ SERVICE_STREAMS = parse_service_streams()
 multi_monitor = MultiServiceLiveMonitor(SERVICE_STREAMS)
 
 
-async def read_service_live_logs(service_name: str, limit: int = MAX_REPORT_ITEMS) -> dict[str, Any]:
+async def read_service_live_logs(
+    service_name: str,
+    limit: int = MAX_REPORT_ITEMS,
+) -> dict[str, Any]:
     """Starts concurrent live log streams across services and returns regex-filtered anomalies."""
     await multi_monitor.start_all()
     return multi_monitor.snapshot(service=service_name, limit=limit)
@@ -208,4 +215,4 @@ monitor_parallel = ParallelAgent(
     sub_agents=[build_service_agent(svc) for svc in SERVICE_STREAMS],
 )
 
-root_agent=monitor_parallel
+root_agent = monitor_parallel

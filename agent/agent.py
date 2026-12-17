@@ -23,6 +23,7 @@ load_dotenv(dotenv_path=AGENT_DIR / ".env", override=True)
 from .monitor import monitor_parallel, multi_monitor, read_service_live_logs
 from .rag_builder import root_agent as agent_a_subagent
 from .log_analyzer import root_agent as log_analyzer_agent
+from .editor import root_agent as editor_agent
 
 MODEL = os.getenv("MODEL", "openrouter/nvidia/nemotron-3.5-lightning:free")
 if not os.getenv("OPENROUTER_API_KEY"):
@@ -69,6 +70,7 @@ root_agent = Agent(
         agent_a_subagent,
         monitor_parallel,
         log_analyzer_agent,
+        editor_agent,
     ],
 )
 

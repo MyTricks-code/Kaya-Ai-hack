@@ -1,0 +1,2 @@
+2026-12-17T10:00:03Z INFO request_id=req-123 Payment request received
+2026-12-17T10:00:04Z ERROR request_id=req-123 Payment processing failed

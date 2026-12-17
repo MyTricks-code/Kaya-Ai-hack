@@ -1,0 +1,2 @@
+2026-12-17T10:00:01Z INFO request_id=req-123 Started checkout
+2026-12-17T10:00:02Z ERROR request_id=req-123 Database connection refused

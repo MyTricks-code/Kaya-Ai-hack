@@ -22,6 +22,7 @@ load_dotenv(dotenv_path=AGENT_DIR / ".env", override=True)
 
 from .monitor import monitor_parallel, multi_monitor, read_service_live_logs
 from .rag_builder import root_agent as agent_a_subagent
+from .log_analyzer import root_agent as log_analyzer_agent
 
 MODEL = os.getenv("MODEL", "openrouter/nvidia/nemotron-3.5-lightning:free")
 if not os.getenv("OPENROUTER_API_KEY"):
@@ -47,19 +48,28 @@ root_agent = Agent(
     name="MainCoordinator",
     model=LiteLlm(model=MODEL),
     description=(
-        "Top-level coordinator in ./agent: reads regex-filtered live service anomalies, "
-        "delegates multi-service parallel log checks to Monitor, and delegates KG, policy, "
-        "guardrail, or code-verification questions to AgentACoordinator."
+        "Top-level coordinator that delegates live service monitoring to Monitor, "
+        "uploaded log analysis to LogAnalysisAgent, and knowledge graph, policy, "
+        "guardrail, and code-verification tasks to Rag_Builder."
     ),
     instruction=(
         "You are MainCoordinator.\n"
-        "- For live anomaly checks across services, call `drain_service_anomalies` or delegate to `Monitor`.\n"
-        "- For KG construction, policies, guardrails, trade-offs, security rules, or code-change "
-        "verification, delegate to `AgentACoordinator`.\n"
-        "- Keep responses concise, factual, and grounded in observed anomalies."
+        "- For live anomaly checks across running services, call `drain_service_anomalies` "
+        "or delegate to `Monitor`.\n"
+        "- When users upload .log or .txt files and request log analysis, root-cause "
+        "investigation, error extraction, or cross-file correlation, delegate to "
+        "`LogAnalysisAgent`.\n"
+        "- For knowledge graph construction, policies, guardrails, trade-offs, "
+        "security rules, or code-change verification, delegate to `Rag_Builder`.\n"
+        "- Do not send uploaded log-analysis tasks to Monitor; Monitor handles live services.\n"
+        "- Keep responses concise, factual, and grounded in evidence.\n"
     ),
     tools=[FunctionTool(drain_service_anomalies), FunctionTool(read_service_live_logs)],
-    sub_agents=[agent_a_subagent, monitor_parallel],
+    sub_agents=[
+        agent_a_subagent,
+        monitor_parallel,
+        log_analyzer_agent,
+    ],
 )
 
 cache_config = ContextCacheConfig(
